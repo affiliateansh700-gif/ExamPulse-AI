@@ -1,0 +1,220 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated ExamPulse AI user profile synced via Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "Google account email" },
+        "displayName": { "type": "string", "description": "Display name" },
+        "lastActiveAt": { "type": "string", "format": "date-time", "description": "Last seen timestamp" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Profile creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last profile update timestamp" }
+      },
+      "required": ["userId", "lastActiveAt", "createdAt", "updatedAt"]
+    },
+    "DeviceSession": {
+      "title": "DeviceSession",
+      "description": "Tracks active device sessions (max 2 devices allowed; a 3rd device deactivates prior sessions).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "deviceId": { "type": "string" },
+        "deviceName": { "type": "string" },
+        "sessionToken": { "type": "string" },
+        "active": { "type": "boolean" },
+        "kickedByDeviceId": { "type": "string" },
+        "kickedByDeviceName": { "type": "string" },
+        "lastSeenAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "deviceId", "deviceName", "sessionToken", "active", "lastSeenAt", "createdAt", "updatedAt"]
+    },
+    "TestReport": {
+      "title": "TestReport",
+      "description": "Cloud-synced diagnostic test report metadata, weak topics, and study plan.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "questionPaperName": { "type": "string" },
+        "answerKeyName": { "type": "string" },
+        "totalQuestions": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "wrongCount": { "type": "integer" },
+        "skippedCount": { "type": "integer" },
+        "accuracyPercent": { "type": "number" },
+        "summaryInsight": { "type": "string" },
+        "weakTopics": { "type": "array", "items": { "type": "object" } },
+        "studyPlan": { "type": "array", "items": { "type": "object" } },
+        "aiEngineUsed": { "type": "string" },
+        "testDateMillis": { "type": "integer" },
+        "clientCreatedAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "subject",
+        "totalQuestions",
+        "correctCount",
+        "wrongCount",
+        "skippedCount",
+        "accuracyPercent",
+        "weakTopics",
+        "studyPlan",
+        "testDateMillis",
+        "clientCreatedAtMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "QuestionAnalysis": {
+      "title": "QuestionAnalysis",
+      "description": "Individual question, answer mark status, LaTeX explanation, and diagram DSL inside a test report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "reportId": { "type": "string" },
+        "questionNumber": { "type": "integer" },
+        "questionSummary": { "type": "string" },
+        "topic": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "officialAnswer": { "type": "string" },
+        "markStatus": { "type": "string" },
+        "explanation": { "type": "string" },
+        "diagramSpec": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "reportId", "questionNumber", "markStatus", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Ask AI study chat message synced per user across devices.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "reportCloudId": { "type": "string" },
+        "role": { "type": "string" },
+        "content": { "type": "string" },
+        "engineUsed": { "type": "string" },
+        "clientTimestamp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "content", "engineUsed", "clientTimestamp", "createdAt", "updatedAt"]
+    },
+    "ChapterReview": {
+      "title": "ChapterReview",
+      "description": "Class 11 & 12 chapter review weak topics and revision notes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "chapterName": { "type": "string" },
+        "classLevel": { "type": "string" },
+        "subject": { "type": "string" },
+        "weakTopics": { "type": "array", "items": { "type": "string" } },
+        "reviseTopics": { "type": "array", "items": { "type": "string" } },
+        "practiceQuestionsCount": { "type": "integer" },
+        "clientUpdatedAt": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "chapterId",
+        "chapterName",
+        "classLevel",
+        "subject",
+        "weakTopics",
+        "reviseTopics",
+        "practiceQuestionsCount",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Synced AI engine selection and prompt template settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "selectedAiEngine": { "type": "string" },
+        "customPromptTemplate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "selectedAiEngine", "customPromptTemplate", "createdAt", "updatedAt"]
+    },
+    "ChapterCatalogSettings": {
+      "title": "ChapterCatalogSettings",
+      "description": "Synced custom, edited, and deleted syllabus chapters.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "customChapters": { "type": "array", "items": { "type": "object" } },
+        "deletedChapterIds": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "customChapters", "deletedChapterIds", "createdAt", "updatedAt"]
+    },
+    "AppReleaseConfig": {
+      "title": "AppReleaseConfig",
+      "description": "Read-only app release metadata and signed APK URL for in-app self-updates.",
+      "type": "object",
+      "properties": {
+        "latestVersionCode": { "type": "integer", "description": "Android versionCode of the latest published APK" },
+        "latestVersionName": { "type": "string", "description": "Display versionName (e.g. 1.1)" },
+        "apkUrl": { "type": "string", "description": "HTTPS URL to the signed release APK" },
+        "releaseNotes": { "type": "string", "description": "Human-readable changelog notes" },
+        "sha256": { "type": "string", "description": "Optional lowercase hex SHA-256 checksum of the APK" },
+        "fileSizeBytes": { "type": "integer", "description": "Optional APK byte size" },
+        "mandatory": { "type": "boolean", "description": "Whether update prompt should highlight critical upgrade" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["latestVersionCode", "latestVersionName", "apkUrl"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user root profile document."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/DeviceSession" },
+      "description": "Active device session registry tracking logged-on devices."
+    },
+    "/users/{userId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/TestReport" },
+      "description": "Cloud-backed test analysis report documents."
+    },
+    "/users/{userId}/reports/{reportId}/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/QuestionAnalysis" },
+      "description": "Individual question analysis items belonging to a report."
+    },
+    "/users/{userId}/chats/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Cloud-synced Ask AI chat messages."
+    },
+    "/users/{userId}/chapter_reviews/{chapterId}": {
+      "schema": { "$ref": "#/entities/ChapterReview" },
+      "description": "Cloud-synced syllabus chapter review notes."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Cloud-synced user preferences and chapter catalog overrides (preferences | chapter_catalog)."
+    },
+    "/app_config/{docId}": {
+      "schema": { "$ref": "#/entities/AppReleaseConfig" },
+      "description": "Global read-only app release configuration document (latest_release)."
+    }
+  }
+}

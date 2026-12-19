@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">ExamPulse AI</string>
+    <string name="nav_analyze">Analyze</string>
+    <string name="nav_reports">Reports</string>
+    <string name="nav_ask_ai">Ask AI</string>
+    <string name="upload_question_paper">Question Paper PDF</string>
+    <string name="upload_answer_key">Answer Key PDF</string>
+    <string name="extract_questions_cta">Extract Questions with AI</string>
+    <string name="generate_report_cta">Generate Weakness Report</string>
+    <string name="ask_ai_placeholder">Ask anything about your studies or test mistakes…</string>
+    <string name="accessibility_service_description">ExamPulse Auto-Pilot automatically pastes your edited prompt into ChatGPT (and Gemini for Ask AI), submits it, and helps import your downloadable JSON analysis back into ExamPulse.</string>
+    <string name="update_pill_label">Update</string>
+    <string name="update_dialog_title">App Update</string>
+    <string name="update_developer_credit">AnshSoni Developer</string>
+</resources>

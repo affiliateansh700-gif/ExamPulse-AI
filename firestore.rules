@@ -1,0 +1,328 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9._-]+$');
+    }
+
+    function isValidTs(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'email', 'displayName', 'lastActiveAt', 'createdAt', 'updatedAt'])
+          && data.keys().hasOnly(['userId', 'email', 'displayName', 'lastActiveAt', 'createdAt', 'updatedAt'])
+          && data.userId == userId
+          && data.email is string && data.email.size() <= 320
+          && data.displayName is string && data.displayName.size() <= 160
+          && isValidTs(data.lastActiveAt)
+          && isValidTs(data.createdAt)
+          && isValidTs(data.updatedAt);
+    }
+
+    function isValidSessionCreate(data, userId, sessionId) {
+      return data.keys().hasAll([
+            'userId', 'deviceId', 'deviceName', 'sessionToken',
+            'active', 'kickedByDeviceId', 'kickedByDeviceName',
+            'lastSeenAt', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'userId', 'deviceId', 'deviceName', 'sessionToken',
+            'active', 'kickedByDeviceId', 'kickedByDeviceName',
+            'lastSeenAt', 'createdAt', 'updatedAt'
+          ])
+          && data.userId == userId
+          && data.deviceId == sessionId
+          && data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 120
+          && data.sessionToken is string && data.sessionToken.size() >= 1 && data.sessionToken.size() <= 128
+          && data.active is bool
+          && data.kickedByDeviceId is string && data.kickedByDeviceId.size() <= 128
+          && data.kickedByDeviceName is string && data.kickedByDeviceName.size() <= 120
+          && isValidTs(data.lastSeenAt)
+          && isValidTs(data.createdAt)
+          && isValidTs(data.updatedAt);
+    }
+
+    function isValidReportData(data, userId) {
+      return data.keys().hasAll([
+            'userId', 'title', 'subject', 'questionPaperName', 'answerKeyName',
+            'totalQuestions', 'correctCount', 'wrongCount', 'skippedCount',
+            'accuracyPercent', 'summaryInsight', 'weakTopics', 'studyPlan',
+            'aiEngineUsed', 'testDateMillis', 'clientCreatedAtMillis',
+            'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'userId', 'title', 'subject', 'questionPaperName', 'answerKeyName',
+            'totalQuestions', 'correctCount', 'wrongCount', 'skippedCount',
+            'accuracyPercent', 'summaryInsight', 'weakTopics', 'studyPlan',
+            'aiEngineUsed', 'testDateMillis', 'clientCreatedAtMillis',
+            'createdAt', 'updatedAt'
+          ])
+          && data.userId == userId
+          && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+          && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120
+          && data.questionPaperName is string && data.questionPaperName.size() <= 300
+          && data.answerKeyName is string && data.answerKeyName.size() <= 300
+          && data.totalQuestions is int && data.totalQuestions >= 0 && data.totalQuestions <= 2000
+          && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 2000
+          && data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 2000
+          && data.skippedCount is int && data.skippedCount >= 0 && data.skippedCount <= 2000
+          && data.accuracyPercent is number && data.accuracyPercent >= 0 && data.accuracyPercent <= 100
+          && data.summaryInsight is string && data.summaryInsight.size() <= 30000
+          && data.weakTopics is list && data.weakTopics.size() <= 200
+          && (data.weakTopics.size() == 0 || data.weakTopics[0] is map)
+          && data.studyPlan is list && data.studyPlan.size() <= 50
+          && (data.studyPlan.size() == 0 || data.studyPlan[0] is map)
+          && data.aiEngineUsed is string && data.aiEngineUsed.size() <= 120
+          && data.testDateMillis is int && data.testDateMillis >= 0
+          && data.clientCreatedAtMillis is int && data.clientCreatedAtMillis >= 0
+          && isValidTs(data.createdAt)
+          && isValidTs(data.updatedAt);
+    }
+
+    function isValidQuestionData(data, userId, reportId) {
+      return data.keys().hasAll([
+            'userId', 'reportId', 'questionNumber', 'questionSummary',
+            'topic', 'difficulty', 'officialAnswer', 'markStatus',
+            'explanation', 'diagramSpec', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'userId', 'reportId', 'questionNumber', 'questionSummary',
+            'topic', 'difficulty', 'officialAnswer', 'markStatus',
+            'explanation', 'diagramSpec', 'createdAt', 'updatedAt'
+          ])
+          && data.userId == userId
+          && data.reportId == reportId
+          && data.questionNumber is int && data.questionNumber >= 0 && data.questionNumber <= 5000
+          && data.questionSummary is string && data.questionSummary.size() <= 25000
+          && data.topic is string && data.topic.size() <= 200
+          && data.difficulty is string && data.difficulty.size() <= 60
+          && data.officialAnswer is string && data.officialAnswer.size() <= 5000
+          && data.markStatus in ['UNMARKED', 'CORRECT', 'WRONG']
+          && data.explanation is string && data.explanation.size() <= 50000
+          && data.diagramSpec is string && data.diagramSpec.size() <= 20000
+          && isValidTs(data.createdAt)
+          && isValidTs(data.updatedAt);
+    }
+
+    function isValidChatData(data, userId) {
+      return data.keys().hasAll([
+            'userId', 'reportCloudId', 'role', 'content', 'engineUsed',
+            'clientTimestamp', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'userId', 'reportCloudId', 'role', 'content', 'engineUsed',
+            'clientTimestamp', 'createdAt', 'updatedAt'
+          ])
+          && data.userId == userId
+          && data.reportCloudId is string && data.reportCloudId.size() <= 128
+          && data.role in ['USER', 'MODEL']
+          && data.content is string && data.content.size() >= 1 && data.content.size() <= 100000
+          && data.engineUsed is string && data.engineUsed.size() <= 120
+          && data.clientTimestamp is int && data.clientTimestamp >= 0
+          && isValidTs(data.createdAt)
+          && isValidTs(data.updatedAt);
+    }
+
+    function isValidChapterReviewData(data, userId, chapterId) {
+      return data.keys().hasAll([
+            'userId', 'chapterId', 'chapterName', 'classLevel', 'subject',
+            'weakTopics', 'reviseTopics', 'practiceQuestionsCount',
+            'clientUpdatedAt', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'userId', 'chapterId', 'chapterName', 'classLevel', 'subject',
+            'weakTopics', 'reviseTopics', 'practiceQuestionsCount',
+            'clientUpdatedAt', 'createdAt', 'updatedAt'
+          ])
+          && data.userId == userId
+          && data.chapterId == chapterId
+          && data.chapterName is string && data.chapterName.size() >= 1 && data.chapterName.size() <= 300
+          && data.classLevel is string && data.classLevel.size() >= 1 && data.classLevel.size() <= 40
+          && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80
+          && data.weakTopics is list && data.weakTopics.size() <= 200
+          && (data.weakTopics.size() == 0 || data.weakTopics[0] is string)
+          && data.reviseTopics is list && data.reviseTopics.size() <= 200
+          && (data.reviseTopics.size() == 0 || data.reviseTopics[0] is string)
+          && data.practiceQuestionsCount is int && data.practiceQuestionsCount >= 0 && data.practiceQuestionsCount <= 10000
+          && data.clientUpdatedAt is int && data.clientUpdatedAt >= 0
+          && isValidTs(data.createdAt)
+          && isValidTs(data.updatedAt);
+    }
+
+    function isValidPreferencesData(data, userId) {
+      return data.keys().hasAll([
+            'userId', 'selectedAiEngine', 'customPromptTemplate', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'userId', 'selectedAiEngine', 'customPromptTemplate', 'createdAt', 'updatedAt'
+          ])
+          && data.userId == userId
+          && data.selectedAiEngine is string && data.selectedAiEngine.size() >= 1 && data.selectedAiEngine.size() <= 60
+          && data.customPromptTemplate is string && data.customPromptTemplate.size() <= 30000
+          && isValidTs(data.createdAt)
+          && isValidTs(data.updatedAt);
+    }
+
+    function isValidChapterCatalogData(data, userId) {
+      return data.keys().hasAll([
+            'userId', 'customChapters', 'deletedChapterIds', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'userId', 'customChapters', 'deletedChapterIds', 'createdAt', 'updatedAt'
+          ])
+          && data.userId == userId
+          && data.customChapters is list && data.customChapters.size() <= 300
+          && (data.customChapters.size() == 0 || data.customChapters[0] is map)
+          && data.deletedChapterIds is list && data.deletedChapterIds.size() <= 300
+          && (data.deletedChapterIds.size() == 0 || data.deletedChapterIds[0] is string)
+          && isValidTs(data.createdAt)
+          && isValidTs(data.updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId)
+                    && isValidId(userId)
+                    && isValidUserProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+                    && isValidUserProfile(request.resource.data, userId)
+                    && request.resource.data.createdAt == resource.data.createdAt
+                    && request.resource.data.userId == resource.data.userId
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                      'email', 'displayName', 'lastActiveAt', 'updatedAt'
+                    ]);
+      allow delete: if false;
+
+      match /sessions/{sessionId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+                      && isValidId(sessionId)
+                      && isValidSessionCreate(request.resource.data, userId, sessionId);
+        allow update: if isOwner(userId)
+                      && isValidSessionCreate(request.resource.data, userId, sessionId)
+                      && request.resource.data.createdAt == resource.data.createdAt
+                      && request.resource.data.userId == resource.data.userId
+                      && request.resource.data.deviceId == resource.data.deviceId
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                        'deviceName', 'sessionToken', 'active', 'kickedByDeviceId',
+                        'kickedByDeviceName', 'lastSeenAt', 'updatedAt'
+                      ]);
+        allow delete: if isOwner(userId);
+      }
+
+      match /reports/{reportId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+                      && isValidId(reportId)
+                      && isValidReportData(request.resource.data, userId);
+        allow update: if isOwner(userId)
+                      && isValidReportData(request.resource.data, userId)
+                      && request.resource.data.createdAt == resource.data.createdAt
+                      && request.resource.data.userId == resource.data.userId
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                        'title', 'subject', 'questionPaperName', 'answerKeyName',
+                        'totalQuestions', 'correctCount', 'wrongCount', 'skippedCount',
+                        'accuracyPercent', 'summaryInsight', 'weakTopics', 'studyPlan',
+                        'aiEngineUsed', 'testDateMillis', 'updatedAt'
+                      ]);
+        allow delete: if isOwner(userId);
+
+        match /questions/{questionId} {
+          allow read: if isOwner(userId);
+          allow create: if isOwner(userId)
+                        && isValidId(reportId)
+                        && isValidId(questionId)
+                        && isValidQuestionData(request.resource.data, userId, reportId);
+          allow update: if isOwner(userId)
+                        && isValidQuestionData(request.resource.data, userId, reportId)
+                        && request.resource.data.createdAt == resource.data.createdAt
+                        && request.resource.data.userId == resource.data.userId
+                        && request.resource.data.reportId == resource.data.reportId
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                          'questionSummary', 'topic', 'difficulty', 'officialAnswer',
+                          'markStatus', 'explanation', 'diagramSpec', 'updatedAt'
+                        ]);
+          allow delete: if isOwner(userId);
+        }
+      }
+
+      match /chats/{messageId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+                      && isValidId(messageId)
+                      && isValidChatData(request.resource.data, userId);
+        allow update: if isOwner(userId)
+                      && isValidChatData(request.resource.data, userId)
+                      && request.resource.data.createdAt == resource.data.createdAt
+                      && request.resource.data.userId == resource.data.userId
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                        'content', 'engineUsed', 'updatedAt'
+                      ]);
+        allow delete: if isOwner(userId);
+      }
+
+      match /chapter_reviews/{chapterId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+                      && isValidId(chapterId)
+                      && isValidChapterReviewData(request.resource.data, userId, chapterId);
+        allow update: if isOwner(userId)
+                      && isValidChapterReviewData(request.resource.data, userId, chapterId)
+                      && request.resource.data.createdAt == resource.data.createdAt
+                      && request.resource.data.userId == resource.data.userId
+                      && request.resource.data.chapterId == resource.data.chapterId
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                        'chapterName', 'classLevel', 'subject', 'weakTopics',
+                        'reviseTopics', 'practiceQuestionsCount', 'clientUpdatedAt', 'updatedAt'
+                      ]);
+        allow delete: if isOwner(userId);
+      }
+
+      match /settings/{settingId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+                      && (
+                        (settingId == 'preferences' && isValidPreferencesData(request.resource.data, userId))
+                        || (settingId == 'chapter_catalog' && isValidChapterCatalogData(request.resource.data, userId))
+                      );
+        allow update: if isOwner(userId)
+                      && request.resource.data.createdAt == resource.data.createdAt
+                      && request.resource.data.userId == resource.data.userId
+                      && (
+                        (settingId == 'preferences'
+                          && isValidPreferencesData(request.resource.data, userId)
+                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                            'selectedAiEngine', 'customPromptTemplate', 'updatedAt'
+                          ]))
+                        || (settingId == 'chapter_catalog'
+                          && isValidChapterCatalogData(request.resource.data, userId)
+                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                            'customChapters', 'deletedChapterIds', 'updatedAt'
+                          ]))
+                      );
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    match /app_config/{docId} {
+      allow get: if isSignedIn() && docId == 'latest_release';
+      allow list, create, update, delete: if false;
+    }
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

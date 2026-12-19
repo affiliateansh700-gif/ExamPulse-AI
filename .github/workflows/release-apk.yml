@@ -1,0 +1,270 @@
+name: Build & Publish Auto-Update APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths-ignore:
+      - "**.md"
+      - ".github/workflows/*.md"
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Release notes shown in the ExamPulse AI update popup"
+        required: false
+        default: "Latest updates and improvements from AI Studio."
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-release
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_PROJECT_ID: gen-lang-client-0059492322
+      FIRESTORE_DATABASE_ID: ai-studio-android-exampuls-9a2117ba-602f-4527-8a67-a3c69678a8fc
+      VERSION_CODE_OFFSET: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore signing keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${DEBUG_KEYSTORE_BASE64}" ]; then
+            echo "${DEBUG_KEYSTORE_BASE64}" | base64 -d > debug.keystore
+            echo "Restored debug.keystore from GitHub secret."
+          elif [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+            echo "Restored debug.keystore from debug.keystore.base64."
+          else
+            echo "::error::Neither DEBUG_KEYSTORE_BASE64 secret nor debug.keystore.base64 file found. Cannot sign APK consistently."
+            exit 1
+          fi
+
+      - name: Compute auto-incrementing version
+        id: version
+        run: |
+          set -euo pipefail
+          VERSION_CODE=$(( ${VERSION_CODE_OFFSET} + ${{ github.run_number }} ))
+          VERSION_NAME="1.${{ github.run_number }}"
+          TAG_NAME="v${VERSION_NAME}"
+          APK_FILE_NAME="ExamPulseAI-${TAG_NAME}.apk"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "apk_file_name=${APK_FILE_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Publishing ${TAG_NAME} (versionCode=${VERSION_CODE})"
+
+      - name: Apply CI version bump (runner workspace only)
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          sed -i -E "s/^([[:space:]]*versionCode[[:space:]]*=[[:space:]]*)[0-9]+/\1${VERSION_CODE}/" app/build.gradle.kts
+          sed -i -E "s/^([[:space:]]*versionName[[:space:]]*=[[:space:]]*)\"[^\"]+\"/\1\"${VERSION_NAME}\"/" app/build.gradle.kts
+          grep -E "versionCode|versionName" app/build.gradle.kts
+
+      - name: Ensure gradlew is executable
+        run: chmod +x ./gradlew
+
+      - name: Build signed APK (matches AI Studio debug signing key)
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare APK artifact and checksum
+        id: artifact
+        env:
+          APK_FILE_NAME: ${{ steps.version.outputs.apk_file_name }}
+        run: |
+          set -euo pipefail
+          SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "${SRC_APK}" ]; then
+            echo "::error::Expected APK not found at ${SRC_APK}"
+            exit 1
+          fi
+          mkdir -p release_out
+          OUT_APK="release_out/${APK_FILE_NAME}"
+          cp "${SRC_APK}" "${OUT_APK}"
+          SHA256="$(sha256sum "${OUT_APK}" | awk '{print $1}')"
+          FILE_SIZE="$(stat -c%s "${OUT_APK}")"
+          echo "apk_path=${OUT_APK}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "file_size=${FILE_SIZE}" >> "$GITHUB_OUTPUT"
+          echo "Prepared ${OUT_APK} (${FILE_SIZE} bytes, sha256=${SHA256})"
+
+      - name: Resolve release notes
+        id: notes
+        env:
+          MANUAL_NOTES: ${{ github.event.inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          if [ -n "${MANUAL_NOTES}" ]; then
+            NOTES="${MANUAL_NOTES}"
+          else
+            NOTES="$(git log -1 --pretty=%s | tr '\r\n' ' ' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          fi
+          if [ -z "${NOTES}" ]; then
+            NOTES="Latest updates and improvements."
+          fi
+          {
+            echo "text<<EOF"
+            echo "${NOTES}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publish APK to GitHub Releases
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ steps.version.outputs.tag_name }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          APK_PATH: ${{ steps.artifact.outputs.apk_path }}
+          APK_FILE_NAME: ${{ steps.version.outputs.apk_file_name }}
+          RELEASE_NOTES: ${{ steps.notes.outputs.text }}
+        run: |
+          set -euo pipefail
+          gh release delete "${TAG_NAME}" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "${TAG_NAME}" "${APK_PATH}" \
+            --title "ExamPulse AI v${VERSION_NAME} (Build ${VERSION_CODE})" \
+            --notes "${RELEASE_NOTES}"
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG_NAME}/${APK_FILE_NAME}"
+          echo "download_url=${DOWNLOAD_URL}" >> "$GITHUB_OUTPUT"
+          echo "Uploaded APK: ${DOWNLOAD_URL}"
+
+      - name: Update Firestore app_config/latest_release
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          APK_URL: ${{ steps.release.outputs.download_url }}
+          RELEASE_NOTES: ${{ steps.notes.outputs.text }}
+          SHA256: ${{ steps.artifact.outputs.sha256 }}
+          FILE_SIZE: ${{ steps.artifact.outputs.file_size }}
+        run: |
+          set -euo pipefail
+          if [ -z "${FIREBASE_SERVICE_ACCOUNT_JSON}" ]; then
+            echo "::warning::Secret FIREBASE_SERVICE_ACCOUNT_JSON is not set. APK was published to GitHub Releases, but Firestore app_config/latest_release was not updated automatically."
+            echo "Manual URL: ${APK_URL}"
+            exit 0
+          fi
+
+          node <<'EOF'
+          const crypto = require("crypto");
+
+          function base64Url(input) {
+            return Buffer.from(input)
+              .toString("base64")
+              .replace(/=/g, "")
+              .replace(/\+/g, "-")
+              .replace(/\//g, "_");
+          }
+
+          async function getAccessToken(serviceAccount) {
+            const now = Math.floor(Date.now() / 1000);
+            const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+            const payload = base64Url(
+              JSON.stringify({
+                iss: serviceAccount.client_email,
+                scope: "https://www.googleapis.com/auth/datastore",
+                aud: serviceAccount.token_uri || "https://oauth2.googleapis.com/token",
+                iat: now,
+                exp: now + 3600,
+              })
+            );
+            const unsigned = `${header}.${payload}`;
+            const signer = crypto.createSign("RSA-SHA256");
+            signer.update(unsigned);
+            signer.end();
+            const signature = signer
+              .sign(serviceAccount.private_key, "base64")
+              .replace(/=/g, "")
+              .replace(/\+/g, "-")
+              .replace(/\//g, "_");
+            const assertion = `${unsigned}.${signature}`;
+
+            const tokenRes = await fetch(
+              serviceAccount.token_uri || "https://oauth2.googleapis.com/token",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                body: new URLSearchParams({
+                  grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                  assertion,
+                }),
+              }
+            );
+            if (!tokenRes.ok) {
+              const errBody = await tokenRes.text();
+              throw new Error(`OAuth token exchange failed (${tokenRes.status}): ${errBody}`);
+            }
+            const tokenData = await tokenRes.json();
+            return tokenData.access_token;
+          }
+
+          async function main() {
+            const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+            const serviceAccount = JSON.parse(rawJson);
+            const projectId = process.env.FIREBASE_PROJECT_ID || serviceAccount.project_id;
+            const databaseId = process.env.FIRESTORE_DATABASE_ID;
+            const accessToken = await getAccessToken(serviceAccount);
+
+            const docUrl =
+              `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}` +
+              `/databases/${encodeURIComponent(databaseId)}/documents/app_config/latest_release`;
+
+            const body = {
+              fields: {
+                latestVersionCode: { integerValue: String(process.env.VERSION_CODE) },
+                latestVersionName: { stringValue: String(process.env.VERSION_NAME) },
+                apkUrl: { stringValue: String(process.env.APK_URL) },
+                releaseNotes: { stringValue: String(process.env.RELEASE_NOTES).slice(0, 1000) },
+                sha256: { stringValue: String(process.env.SHA256) },
+                fileSizeBytes: { integerValue: String(process.env.FILE_SIZE) },
+                mandatory: { booleanValue: false },
+              },
+            };
+
+            const res = await fetch(docUrl, {
+              method: "PATCH",
+              headers: {
+                Authorization: `Bearer ${accessToken}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(body),
+            });
+            if (!res.ok) {
+              const errBody = await res.text();
+              throw new Error(`Firestore PATCH failed (${res.status}): ${errBody}`);
+            }
+            console.log(`Updated Firestore app_config/latest_release -> v${process.env.VERSION_NAME} (Build ${process.env.VERSION_CODE})`);
+          }
+
+          main().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF

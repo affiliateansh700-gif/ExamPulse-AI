@@ -1,0 +1,6 @@
+{
+  "name": "ExamPulse AI",
+  "description": "AI-powered test weakness analyzer that parses question paper and answer key PDFs, captures question-by-question markings, generates local diagnostic reports, and includes an AI study tutor with fallback API key support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
