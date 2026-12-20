@@ -84,6 +84,27 @@ class AppUpdateViewModel(
         _showUpdateDialog.value = false
     }
 
+    fun openWindowsDownload() {
+        _showUpdateDialog.value = true
+        val current = _uiState.value
+        val hasCachedWindowsUrl = when (current) {
+            is AppUpdateUiState.UpdateAvailable -> current.release.hasWindowsExe()
+            is AppUpdateUiState.UpToDate -> current.release?.hasWindowsExe() == true
+            is AppUpdateUiState.Idle -> current.availableRelease?.hasWindowsExe() == true
+            is AppUpdateUiState.Downloading -> current.release.hasWindowsExe()
+            is AppUpdateUiState.ReadyToInstall -> current.release.hasWindowsExe()
+            is AppUpdateUiState.Error -> current.lastRelease?.hasWindowsExe() == true
+            is AppUpdateUiState.Checking,
+            is AppUpdateUiState.NotConfigured -> false
+        }
+        if (!hasCachedWindowsUrl &&
+            current !is AppUpdateUiState.Downloading &&
+            current !is AppUpdateUiState.ReadyToInstall
+        ) {
+            checkForUpdates()
+        }
+    }
+
     fun checkForUpdates() {
         if (_uiState.value is AppUpdateUiState.Downloading) return
         viewModelScope.launch {

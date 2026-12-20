@@ -13,8 +13,11 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.example.auth.AuthSessionState
+import com.example.data.remote.CloudSyncStatus
 import com.example.ui.components.AppUpdateModal
 import com.example.ui.components.UpdateTopBarPillAction
+import com.example.ui.screens.AccountSessionSheet
 import com.example.ui.theme.ExamPulseTheme
 import com.example.ui.viewmodel.AppUpdateSideEffect
 import com.example.ui.viewmodel.AppUpdateViewModel
@@ -451,4 +454,117 @@ class AppUpdateRobolectricTest {
             .performClick()
         assertEquals("https://example.com/exampulse-v2.apk", submittedUrl)
     }
+
+    @Test
+    fun `parseReleaseFields parses optional Windows exe fields case-insensitively and ignores bad url`() {
+        val parsed = FirebaseAppUpdateRepository.parseReleaseFields(
+            fields = mapOf(
+                "latestVersionCode" to 2,
+                "latestVersionName" to "1.1",
+                "apkUrl" to "https://example.com/app.apk",
+                "windows_exe_url" to "https://github.com/user/repo/releases/latest/download/ExamPulse-AI-Setup.exe",
+                "windows_version_name" to "1.0.5",
+                "windows_notes" to "Windows desktop companion",
+                "windows_file_size_bytes" to "78643200"
+            )
+        )
+        assertTrue(parsed is ParsedReleaseConfig.Valid)
+        val rel = (parsed as ParsedReleaseConfig.Valid).release
+        assertTrue(rel.hasWindowsExe())
+        assertEquals("https://github.com/user/repo/releases/latest/download/ExamPulse-AI-Setup.exe", rel.windowsExeUrl)
+        assertEquals("1.0.5", rel.windowsVersionName)
+        assertEquals("Windows desktop companion", rel.windowsNotes)
+        assertEquals(78643200L, rel.windowsFileSizeBytes)
+
+        val badWin = FirebaseAppUpdateRepository.parseReleaseFields(
+            fields = mapOf(
+                "latestVersionCode" to 2,
+                "apkUrl" to "https://example.com/app.apk",
+                "windowsExeUrl" to "http://insecure.example.com/setup.exe"
+            )
+        )
+        assertTrue(badWin is ParsedReleaseConfig.Valid)
+        assertFalse((badWin as ParsedReleaseConfig.Valid).release.hasWindowsExe())
+
+        assertEquals(null, FirebaseAppUpdateRepository.resolveWindowsDownloadUrl("http://insecure.example.com/a.exe"))
+        assertEquals(null, FirebaseAppUpdateRepository.resolveWindowsDownloadUrl("javascript:alert(1)"))
+        assertEquals(
+            "https://drive.usercontent.google.com/download?id=1AbCdEfGhIjKlMnOpQr&export=download&confirm=t",
+            FirebaseAppUpdateRepository.resolveWindowsDownloadUrl(
+                "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQr/view?usp=sharing"
+            )
+        )
+    }
+
+    @Test
+    fun `update modal triggers onDownloadWindowsExe with resolved url when configured`() {
+        var openedUrl: String? = null
+        val release = AppReleaseInfo(
+            latestVersionCode = 2,
+            latestVersionName = "1.1",
+            apkUrl = "https://example.com/app.apk",
+            windowsExeUrl = "https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQr/view?usp=sharing",
+            windowsVersionName = "1.0.0",
+            windowsNotes = "Desktop release"
+        )
+        composeRule.setContent {
+            ExamPulseTheme {
+                AppUpdateModal(
+                    state = AppUpdateUiState.UpdateAvailable(
+                        currentVersionName = "1.0",
+                        currentVersionCode = 1,
+                        release = release
+                    ),
+                    onCheckAgain = {},
+                    onStartDownload = {},
+                    onCancelDownload = {},
+                    onInstallOrAllowPermission = {},
+                    onDownloadWindowsExe = { openedUrl = it },
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("windows_exe_download_button")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(
+            "https://drive.usercontent.google.com/download?id=1AbCdEfGhIjKlMnOpQr&export=download&confirm=t",
+            openedUrl
+        )
+    }
+
+    @Test
+    fun `account session sheet displays download for windows button and invokes callback`() {
+        var clicked = false
+        composeRule.setContent {
+            ExamPulseTheme {
+                AccountSessionSheet(
+                    authSession = AuthSessionState.Authenticated(
+                        uid = "uid-1",
+                        email = "student@example.com",
+                        displayName = "Test Student",
+                        currentDeviceId = "dev-1",
+                        currentDeviceName = "Pixel 8",
+                        activeDevices = emptyList()
+                    ),
+                    syncStatus = CloudSyncStatus(),
+                    showScoreGraph = false,
+                    onToggleScoreGraph = {},
+                    onSignOutDevice = {},
+                    onOpenWindowsDownload = { clicked = true },
+                    onSignOut = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("account_download_windows_button")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(clicked)
+    }
 }
+

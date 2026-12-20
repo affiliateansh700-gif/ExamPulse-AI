@@ -12,4 +12,7 @@
     <string name="update_pill_label">Update</string>
     <string name="update_dialog_title">App Update</string>
     <string name="update_developer_credit">AnshSoni Developer</string>
+    <string name="download_windows_exe">Download for Windows (.exe)</string>
+    <string name="download_windows_exe_subtitle">Desktop app with the same Google Sign-In and cloud sync</string>
+    <string name="windows_setup_title">Windows (.exe) Setup</string>
 </resources>

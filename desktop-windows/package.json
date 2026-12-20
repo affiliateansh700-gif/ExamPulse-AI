@@ -1,0 +1,58 @@
+{
+  "name": "exampulse-ai-windows",
+  "productName": "ExamPulse AI",
+  "version": "1.0.0",
+  "description": "ExamPulse AI Windows Desktop Companion — same Firebase database, Google Sign-In, cloud sync, PDF reports, review chapters, and Ask AI.",
+  "author": "AnshSoni Developer",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win nsis portable --x64",
+    "dist:nsis": "electron-builder --win nsis --x64",
+    "dist:portable": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.aistudio.exampulse.k7m4xp.desktop",
+    "productName": "ExamPulse AI",
+    "copyright": "Copyright © AnshSoni Developer",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        },
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "ExamPulse-AI-${version}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ExamPulse AI",
+      "artifactName": "ExamPulse-AI-Setup.exe"
+    },
+    "portable": {
+      "artifactName": "ExamPulse-AI-Portable.exe"
+    }
+  }
+}

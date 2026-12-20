@@ -11,10 +11,18 @@ data class AppReleaseInfo(
     val sha256: String = "",
     val fileSizeBytes: Long = 0L,
     val mandatory: Boolean = false,
-    val isManualUpdate: Boolean = false
+    val isManualUpdate: Boolean = false,
+    val windowsExeUrl: String = "",
+    val windowsVersionName: String = "",
+    val windowsNotes: String = "",
+    val windowsFileSizeBytes: Long = 0L
 ) {
     fun isNewerThan(installedVersionCode: Int): Boolean {
         return latestVersionCode > installedVersionCode && apkUrl.isNotBlank()
+    }
+
+    fun hasWindowsExe(): Boolean {
+        return windowsExeUrl.isNotBlank()
     }
 }
 

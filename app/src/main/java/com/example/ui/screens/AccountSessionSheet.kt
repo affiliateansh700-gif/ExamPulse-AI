@@ -36,12 +36,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import com.example.auth.AuthSessionState
 import com.example.data.remote.CloudSyncStatus
 import com.example.ui.components.AutoSizeText
 import com.example.ui.icons.AppIcons
 import com.example.ui.icons.Assessment
 import com.example.ui.icons.CloudDone
+import com.example.ui.icons.Computer
 import com.example.ui.icons.Devices
 import com.example.ui.icons.Logout
 import com.example.ui.icons.PhoneAndroid
@@ -80,6 +83,7 @@ fun AccountSessionSheet(
     onSignOutDevice: (String) -> Unit,
     onSyncNow: () -> Unit = {},
     onClearDeviceError: () -> Unit = {},
+    onOpenWindowsDownload: () -> Unit = {},
     onSignOut: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -454,6 +458,36 @@ fun AccountSessionSheet(
                         )
                     }
                 }
+            }
+
+            OutlinedButton(
+                onClick = {
+                    onDismiss()
+                    onOpenWindowsDownload()
+                },
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, PulseCyan.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("account_download_windows_button")
+            ) {
+                Icon(
+                    imageVector = AppIcons.Computer,
+                    contentDescription = "Download for Windows",
+                    tint = PulseCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                AutoSizeText(
+                    text = stringResource(R.string.download_windows_exe),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = PulseCyan,
+                    minFontSize = 9.5.sp,
+                    preferredMaxLines = 1,
+                    allowWrapFallback = false
+                )
             }
 
             OutlinedButton(

@@ -377,3 +377,30 @@ val AppIcons.Print: ImageVector
             close()
         }
     }.also { _print = it }
+
+private var _computer: ImageVector? = null
+val AppIcons.Computer: ImageVector
+    get() = _computer ?: buildAppIcon("filled.Computer") {
+        appPath {
+            moveTo(20.0f, 18.0f)
+            curveToRelative(1.1f, 0.0f, 1.99f, -0.9f, 1.99f, -2.0f)
+            lineTo(22.0f, 6.0f)
+            curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
+            horizontalLineTo(4.0f)
+            curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+            verticalLineToRelative(10.0f)
+            curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
+            horizontalLineTo(0.0f)
+            verticalLineToRelative(2.0f)
+            horizontalLineToRelative(24.0f)
+            verticalLineToRelative(-2.0f)
+            horizontalLineToRelative(-4.0f)
+            close()
+            moveTo(4.0f, 6.0f)
+            horizontalLineToRelative(16.0f)
+            verticalLineToRelative(10.0f)
+            horizontalLineTo(4.0f)
+            verticalLineTo(6.0f)
+            close()
+        }
+    }.also { _computer = it }

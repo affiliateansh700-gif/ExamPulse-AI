@@ -540,6 +540,26 @@ class FirebaseAppUpdateRepository(
                 firstNonNullValueCI(normalized, listOf("mandatory", "forceupdate", "force_update", "required"))
             )
 
+            val rawWindowsExeUrl = firstNonBlankStringCI(
+                normalized,
+                listOf("windowsexeurl", "windows_exe_url", "exeurl", "exe_url", "desktopurl", "desktop_url", "windowsurl", "windows_url")
+            )
+            val validWindowsExeUrl = rawWindowsExeUrl.takeIf { isValidHttpsApkUrl(it) }.orEmpty()
+            val windowsVersionName = firstNonBlankStringCI(
+                normalized,
+                listOf("windowsversionname", "windows_version_name", "windowsversion", "windows_version", "desktopversion", "desktop_version")
+            )
+            val windowsNotes = firstNonBlankStringCI(
+                normalized,
+                listOf("windowsnotes", "windows_notes", "desktopnotes", "desktop_notes")
+            )
+            val windowsFileSizeBytes = parsePositiveLong(
+                firstNonNullValueCI(
+                    normalized,
+                    listOf("windowsfilesizebytes", "windows_file_size_bytes", "windowsfilesize", "windows_file_size")
+                )
+            ) ?: 0L
+
             return ParsedReleaseConfig.Valid(
                 AppReleaseInfo(
                     latestVersionCode = versionCode,
@@ -548,7 +568,11 @@ class FirebaseAppUpdateRepository(
                     releaseNotes = releaseNotes,
                     sha256 = sha256,
                     fileSizeBytes = fileSizeBytes,
-                    mandatory = mandatory
+                    mandatory = mandatory,
+                    windowsExeUrl = validWindowsExeUrl,
+                    windowsVersionName = windowsVersionName,
+                    windowsNotes = windowsNotes,
+                    windowsFileSizeBytes = windowsFileSizeBytes
                 )
             )
         }
@@ -579,6 +603,26 @@ class FirebaseAppUpdateRepository(
                   "releaseNotes": "Bug fixes and improvements"
                 }
             """.trimIndent()
+        }
+
+        fun buildWindowsSetupTemplate(nextVersionCode: Int, nextVersionName: String): String {
+            return """
+                {
+                  "latestVersionCode": $nextVersionCode,
+                  "latestVersionName": "$nextVersionName",
+                  "apkUrl": "$DEFAULT_RELEASE_APK_URL",
+                  "releaseNotes": "Bug fixes and improvements",
+                  "windowsExeUrl": "https://github.com/YOUR_USER/YOUR_REPO/releases/latest/download/ExamPulse-AI-Setup.exe",
+                  "windowsVersionName": "$nextVersionName",
+                  "windowsNotes": "Windows desktop companion with Google Sign-In & cloud sync"
+                }
+            """.trimIndent()
+        }
+
+        fun resolveWindowsDownloadUrl(rawUrl: String): String? {
+            val cleaned = rawUrl.trim()
+            if (!isValidHttpsApkUrl(cleaned)) return null
+            return resolveDirectDownloadUrl(cleaned)
         }
 
         private fun readSnippetUtf8(stream: java.io.InputStream, maxBytes: Int): String {

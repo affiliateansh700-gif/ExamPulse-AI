@@ -593,6 +593,7 @@ private fun ExamPulseRootApp(
             onSignOutDevice = { deviceId -> authViewModel.signOutDevice(deviceId) },
             onSyncNow = { authViewModel.refreshCloudNow() },
             onClearDeviceError = { authViewModel.clearDeviceManagementError() },
+            onOpenWindowsDownload = { appUpdateViewModel.openWindowsDownload() },
             onSignOut = { authViewModel.signOut() },
             onDismiss = { showAccountSheet = false }
         )
@@ -661,6 +662,20 @@ private fun ExamPulseRootApp(
             },
             onManualUrlDownload = { url ->
                 appUpdateViewModel.startManualApkUpdate(url)
+            },
+            onDownloadWindowsExe = { url ->
+                val resolvedUrl = com.example.update.FirebaseAppUpdateRepository.resolveWindowsDownloadUrl(url)
+                val intent = resolvedUrl?.let { container.appUpdateRepository.buildBrowserIntent(it) }
+                if (intent != null) {
+                    runCatching { context.startActivity(intent) }
+                        .onFailure { err ->
+                            appUpdateViewModel.onInstallerLaunchFailed(
+                                err.localizedMessage ?: "No browser app found to download the Windows installer."
+                            )
+                        }
+                } else {
+                    appUpdateViewModel.onInstallerLaunchFailed("Windows download link must be a valid https:// URL.")
+                }
             },
             onDismiss = { appUpdateViewModel.dismissUpdateDialog() }
         )

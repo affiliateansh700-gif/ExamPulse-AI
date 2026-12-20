@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.icons.AppIcons
+import com.example.ui.icons.Computer
 import com.example.ui.icons.SaveAlt
 import com.example.ui.icons.Shield
 import com.example.ui.theme.CorrectGreen
@@ -168,6 +169,7 @@ fun AppUpdateModal(
     onInstallOrAllowPermission: () -> Unit,
     onOpenBrowserUrl: (String) -> Unit = {},
     onManualUrlDownload: (String) -> Unit = {},
+    onDownloadWindowsExe: (String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     @Suppress("DEPRECATION")
@@ -606,6 +608,29 @@ fun AppUpdateModal(
                         }
                     }
                 }
+
+                val activeRelease = when (state) {
+                    is AppUpdateUiState.UpdateAvailable -> state.release
+                    is AppUpdateUiState.UpToDate -> state.release
+                    is AppUpdateUiState.Downloading -> state.release
+                    is AppUpdateUiState.ReadyToInstall -> state.release
+                    is AppUpdateUiState.Idle -> state.availableRelease
+                    is AppUpdateUiState.Error -> state.lastRelease
+                    is AppUpdateUiState.Checking,
+                    is AppUpdateUiState.NotConfigured -> null
+                }
+                if (state !is AppUpdateUiState.Checking && state !is AppUpdateUiState.Idle) {
+                    WindowsDesktopDownloadCard(
+                        release = activeRelease,
+                        nextVersionCode = state.currentVersionCode + 1,
+                        nextVersionName = "${state.currentVersionCode}.1",
+                        databaseId = databaseId,
+                        onCopyTemplate = { json ->
+                            clipboardManager.setText(AnnotatedString(json))
+                        },
+                        onDownloadWindowsExe = onDownloadWindowsExe
+                    )
+                }
             }
         },
         confirmButton = {
@@ -986,3 +1011,251 @@ private fun DirectApkLinkCard(
         }
     }
 }
+
+@Composable
+private fun WindowsDesktopDownloadCard(
+    release: AppReleaseInfo?,
+    nextVersionCode: Int,
+    nextVersionName: String,
+    databaseId: String,
+    onCopyTemplate: (String) -> Unit,
+    onDownloadWindowsExe: (String) -> Unit
+) {
+    val configuredUrl = release?.windowsExeUrl?.trim().orEmpty()
+    val hasConfiguredExe = configuredUrl.isNotBlank() &&
+        FirebaseAppUpdateRepository.isValidHttpsApkUrl(configuredUrl)
+    var showSetup by remember(hasConfiguredExe) { mutableStateOf(false) }
+    var copiedWinTemplate by remember(release) { mutableStateOf(false) }
+    var manualExeUrl by remember { mutableStateOf("") }
+    var manualExeError by remember(manualExeUrl) { mutableStateOf<String?>(null) }
+
+    val templateJson = remember(nextVersionCode, nextVersionName) {
+        FirebaseAppUpdateRepository.buildWindowsSetupTemplate(
+            nextVersionCode = nextVersionCode,
+            nextVersionName = nextVersionName
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MidnightElevated,
+        border = BorderStroke(1.dp, if (hasConfiguredExe) PulseCyan.copy(alpha = 0.65f) else MidnightBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("windows_exe_card")
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = AppIcons.Computer,
+                    contentDescription = "Windows Desktop App",
+                    tint = PulseCyan,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    AutoSizeText(
+                        text = stringResource(R.string.download_windows_exe),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                        minFontSize = 10.sp,
+                        preferredMaxLines = 1,
+                        allowWrapFallback = true
+                    )
+                    Text(
+                        text = if (hasConfiguredExe && release != null && release.windowsVersionName.isNotBlank()) {
+                            "v${release.windowsVersionName} • Same Google Sign-In & cloud sync"
+                        } else {
+                            stringResource(R.string.download_windows_exe_subtitle)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
+                }
+                val winSize = release?.windowsFileSizeBytes ?: 0L
+                if (hasConfiguredExe && winSize > 0L) {
+                    Text(
+                        text = formatMegabytes(winSize),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = JetBrainsMonoFamily,
+                        color = TextMuted
+                    )
+                }
+            }
+
+            if (hasConfiguredExe && release != null && release.windowsNotes.isNotBlank()) {
+                Text(
+                    text = release.windowsNotes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+            }
+
+            Button(
+                onClick = {
+                    if (hasConfiguredExe) {
+                        val resolved = FirebaseAppUpdateRepository.resolveWindowsDownloadUrl(configuredUrl)
+                            ?: configuredUrl
+                        onDownloadWindowsExe(resolved)
+                    } else {
+                        showSetup = !showSetup
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (hasConfiguredExe) PulseCyan else ElectricIndigo,
+                    contentColor = if (hasConfiguredExe) Color(0xFF041122) else TextPrimary
+                ),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("windows_exe_download_button")
+            ) {
+                Icon(
+                    imageVector = AppIcons.Computer,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                AutoSizeText(
+                    text = if (hasConfiguredExe) {
+                        "Download Windows .exe"
+                    } else if (showSetup) {
+                        "Hide Windows (.exe) Setup"
+                    } else {
+                        "Download for Windows (.exe)"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (hasConfiguredExe) Color(0xFF041122) else TextPrimary,
+                    minFontSize = 9.5.sp,
+                    preferredMaxLines = 1,
+                    allowWrapFallback = false
+                )
+            }
+
+            if (!hasConfiguredExe && showSetup) {
+                Text(
+                    text = "No windowsExeUrl is published yet in app_config/latest_release. Build the .exe using desktop-windows/build-windows.bat or GitHub Actions, host it online, and paste the HTTPS link below or in Firestore.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MidnightCard,
+                    border = BorderStroke(1.dp, MidnightBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(10.dp)
+                    ) {
+                        Text(
+                            text = "DB: $databaseId",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = JetBrainsMonoFamily,
+                            color = TextMuted
+                        )
+                        Text(
+                            text = templateJson,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = JetBrainsMonoFamily,
+                            color = TextPrimary
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        onCopyTemplate(templateJson)
+                        copiedWinTemplate = true
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (copiedWinTemplate) CorrectGreenBorder else PulseCyan.copy(alpha = 0.7f)
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("windows_copy_config_button")
+                ) {
+                    AutoSizeText(
+                        text = if (copiedWinTemplate) "Copied Windows JSON" else "Copy Windows Firestore JSON",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (copiedWinTemplate) CorrectGreen else PulseCyan,
+                        minFontSize = 9.sp,
+                        preferredMaxLines = 1,
+                        allowWrapFallback = false
+                    )
+                }
+                OutlinedTextField(
+                    value = manualExeUrl,
+                    onValueChange = { manualExeUrl = it },
+                    placeholder = {
+                        Text(
+                            text = "https://.../ExamPulse-AI-Setup.exe",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted
+                        )
+                    },
+                    singleLine = true,
+                    isError = manualExeError != null,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PulseCyan,
+                        unfocusedBorderColor = MidnightBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        cursorColor = PulseCyan,
+                        errorBorderColor = WrongRed
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("windows_manual_url_input")
+                )
+                if (manualExeError != null) {
+                    Text(
+                        text = manualExeError.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = WrongRed
+                    )
+                }
+                OutlinedButton(
+                    onClick = {
+                        val resolved = FirebaseAppUpdateRepository.resolveWindowsDownloadUrl(manualExeUrl)
+                        if (resolved != null) {
+                            manualExeError = null
+                            onDownloadWindowsExe(resolved)
+                        } else {
+                            manualExeError = "Enter a valid https:// .exe, Google Drive, or Dropbox link."
+                        }
+                    },
+                    border = BorderStroke(1.dp, PulseCyan),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("windows_manual_download_button")
+                ) {
+                    AutoSizeText(
+                        text = "Open Windows .exe Link",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = PulseCyan,
+                        minFontSize = 9.5.sp,
+                        preferredMaxLines = 1,
+                        allowWrapFallback = false
+                    )
+                }
+            }
+        }
+    }
+}
+
